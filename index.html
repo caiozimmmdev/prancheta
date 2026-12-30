@@ -53,6 +53,10 @@
   body[data-layout="mobile"] .app{min-height:100vh; min-height:100dvh;}
   body[data-layout="mobile"] header.top{position:sticky; top:0; z-index:50;}
   body[data-layout="mobile"] .brand{display:none;}
+  body[data-layout="mobile"] header.top{gap:5px; padding-left:10px; padding-right:10px; flex-wrap:nowrap;}
+  body[data-layout="mobile"] header.top .btn{padding:9px 8px;}
+  body[data-layout="mobile"] header.top .seg button{padding:9px 9px;}
+  body[data-layout="mobile"] header.top select{flex:1 1 40px; min-width:40px; padding:9px 4px;}
   body[data-layout="mobile"] .lbl{display:none;}
   body[data-layout="mobile"] .stage{padding:10px;}
   body[data-layout="mobile"] .pitch-frame{width:100%; aspect-ratio:68/105;}
@@ -142,6 +146,7 @@
     <div class="seg" id="mode-seg" title="Como mostrar os jogadores no campo">
       <button data-mode="color">Cor</button><button data-mode="photo">Foto</button>
     </div>
+    <button class="btn" id="btn-form" title="Arrumar na formação">📐 <span class="lbl">Formação</span></button>
     <button class="btn" id="btn-match" title="Time contra time">⚔ <span class="lbl">Confronto</span></button>
     <button class="btn" id="btn-kit" title="Uniforme do time">🎽 <span class="lbl">Uniforme</span></button>
     <button class="btn" id="btn-lineups" title="Escalações salvas">📋 <span class="lbl">Escalações</span></button>
@@ -959,6 +964,50 @@ function openAddPreset(){
   }));
 }
 
+/* ---------- formações ---------- */
+function R(y, xs){ return {y:y, xs:xs}; }
+var FORMATIONS = [
+  {name:"4-3-3",   rows:{goleiros:R(92,[50]), zagueiros:R(77,[38,62]), laterais:R(68,[14,86]), volantes:R(58,[50]), meias:R(46,[30,70]), atacantes:R(20,[18,50,82])}},
+  {name:"4-4-2",   rows:{goleiros:R(92,[50]), zagueiros:R(77,[38,62]), laterais:R(68,[14,86]), volantes:R(56,[38,62]), meias:R(42,[18,82]), atacantes:R(20,[38,62])}},
+  {name:"4-2-3-1", rows:{goleiros:R(92,[50]), zagueiros:R(77,[38,62]), laterais:R(68,[14,86]), volantes:R(58,[38,62]), meias:R(39,[24,50,76]), atacantes:R(17,[50])}},
+  {name:"4-1-4-1", rows:{goleiros:R(92,[50]), zagueiros:R(77,[38,62]), laterais:R(68,[14,86]), volantes:R(60,[50]), meias:R(42,[16,38,62,84]), atacantes:R(17,[50])}},
+  {name:"3-5-2",   rows:{goleiros:R(92,[50]), zagueiros:R(77,[28,50,72]), laterais:R(52,[10,90]), volantes:R(60,[50]), meias:R(44,[34,66]), atacantes:R(20,[38,62])}},
+  {name:"3-4-3",   rows:{goleiros:R(92,[50]), zagueiros:R(77,[28,50,72]), laterais:R(55,[12,88]), volantes:R(57,[38,62]), meias:R(40,[30,70]), atacantes:R(20,[20,50,80])}},
+  {name:"5-3-2",   rows:{goleiros:R(92,[50]), zagueiros:R(77,[30,50,70]), laterais:R(66,[10,90]), volantes:R(56,[50]), meias:R(44,[32,68]), atacantes:R(20,[38,62])}}
+];
+/* Arruma só quem já está em campo: cada jogador entra na linha da sua posição, mantendo a ordem esquerda-direita atual. */
+function applyFormation(f, side){
+  var team = sideTeam(side), arr = sideArr(side);
+  if(!arr.length){ toast("Coloque jogadores em campo primeiro."); return; }
+  POS.forEach(function(pos){
+    var members = arr.filter(function(p){ return posKeyOf(team, p.playerId) === pos.key; });
+    if(!members.length) return;
+    members.sort(function(a, b){ return toBase(a, side).x - toBase(b, side).x; });
+    var row = f.rows[pos.key] || R(pos.y, [30,70]);
+    var xs = row.xs.slice().sort(function(a, b){ return a - b; }), n = members.length;
+    if(n !== xs.length){
+      var lo = xs[0], hi = xs[xs.length - 1];
+      if(n > xs.length){ var cx = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 11 * (n - 1)); lo = Math.max(12, cx - half); hi = Math.min(88, cx + half); }
+      xs = [];
+      for(var i = 0; i < n; i++) xs.push(n === 1 ? 50 : lo + (hi - lo) * i / (n - 1));
+    }
+    members.forEach(function(p, i){ var q = fromBase({x:xs[i], y:row.y}, side); p.x = q.x; p.y = q.y; });
+  });
+  renderTokens(); save();
+}
+function openFormationModal(){
+  var side = curSide(), team = sideTeam(side);
+  var items = FORMATIONS.map(function(f){ return {label:f.name, run:function(){ applyFormation(f, side); toast("Formação " + f.name); }}; });
+  if(team.key && XI[team.key]){
+    items.unshift({label:"★ Time titular sugerido", primary:true, run:function(){
+      var fresh = xiPlacements(team);
+      fresh.forEach(function(p){ var q = fromBase({x:p.x, y:p.y}, side); p.x = q.x; p.y = q.y; });
+      setSideArr(side, fresh); renderAll();
+    }});
+  }
+  menuModal("Arrumar " + team.name, items);
+}
+
 /* ---------- confronto ---------- */
 function startMatch(awayId){
   var away = teamById(awayId);
@@ -996,6 +1045,7 @@ function pickOpponent(){
 
 /* ---------- eventos ---------- */
 $("btn-match").addEventListener("click", openMatchModal);
+$("btn-form").addEventListener("click", openFormationModal);
 $("team-select").addEventListener("change", function(e){
   if(state.match && state.match.awayId === e.target.value) endMatch();
   state.activeTeamId = e.target.value; squadSide = "home"; renderAll();
