@@ -77,6 +77,10 @@
   .row .rname{flex:1; min-width:0; font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; padding:6px 0;}
   .row:not(.on) .rname{color:var(--text-mid);}
   .row .grip{cursor:grab; touch-action:manipulation;}
+  .side-tabs{display:none; padding:0 10px 8px;}
+  .side-tabs.show{display:block;}
+  .side-tabs .seg{display:flex; width:100%;} .side-tabs .seg button{flex:1;}
+  body[data-layout="desktop"] .side-tabs{padding:0 18px 10px; max-width:420px;}
   .empty-hint{font-size:12px; color:var(--text-dim); font-style:italic; padding:10px;}
 
   .sw{position:relative; width:42px; height:24px; border-radius:14px; background:#3a3d2e; border:none; cursor:pointer; flex-shrink:0; transition:background .15s ease; padding:0;}
@@ -135,6 +139,7 @@
     <div class="seg" id="mode-seg" title="Como mostrar os jogadores no campo">
       <button data-mode="color">Cor</button><button data-mode="photo">Foto</button>
     </div>
+    <button class="btn" id="btn-match" title="Time contra time">⚔ <span class="lbl">Confronto</span></button>
     <button class="btn" id="btn-kit" title="Uniforme do time">🎽 <span class="lbl">Uniforme</span></button>
     <button class="btn" id="btn-lineups" title="Escalações salvas">📋 <span class="lbl">Escalações</span></button>
     <button class="btn" id="btn-menu" title="Mais opções" aria-label="Mais opções">⋯</button>
@@ -147,6 +152,7 @@
     </div>
   </section>
 
+  <div class="side-tabs" id="side-tabs"></div>
   <section class="squad" id="squad"></section>
 </div>
 
@@ -426,6 +432,7 @@ function load(){
   if(!state.lineups) state.lineups = {};
   if(!state.settings) state.settings = {mode:"color"};
   migrate();
+  if(state.match && !teamById(state.match.awayId)) state.match = null;
   if(!state.teams.some(function(t){ return t.id === state.activeTeamId; })) state.activeTeamId = state.teams[0].id;
 }
 
@@ -440,7 +447,16 @@ function posKeyOf(team, id){
   for(var k in team.roster){ if(team.roster[k].some(function(p){ return p.id === id; })) return k; }
   return null;
 }
-function isOnField(id){ return placements().some(function(p){ return p.playerId === id; }); }
+function teamById(id){ return state.teams.filter(function(t){ return t.id === id; })[0]; }
+function matchOn(){ return !!(state.match && state.match.on && teamById(state.match.awayId)); }
+var squadSide = "home";
+function curSide(){ return matchOn() ? squadSide : "home"; }
+function sideTeam(side){ return side === "away" ? teamById(state.match.awayId) : activeTeam(); }
+function sideArr(side){ return side === "away" ? state.match.awayPl : placements(); }
+function setSideArr(side, arr){ if(side === "away") state.match.awayPl = arr; else state.placements[state.activeTeamId] = arr; }
+function isOnField(id){
+  return placements().some(function(p){ return p.playerId === id; }) || (matchOn() && state.match.awayPl.some(function(p){ return p.playerId === id; }));
+}
 
 /* ---------- uniforme / botões ---------- */
 function kitBg(kit){
@@ -517,7 +533,7 @@ function applyLayout(){
 
 /* ---------- render ---------- */
 function renderAll(){
-  renderTeamSelect(); renderMode(); renderTokens(); renderSquad(); save();
+  renderTeamSelect(); renderMode(); renderTabs(); renderTokens(); renderSquad(); save();
 }
 function renderTeamSelect(){
   var sel = $("team-select"); sel.innerHTML = "";
@@ -530,23 +546,40 @@ function renderMode(){
     b.className = b.getAttribute("data-mode") === state.settings.mode ? "on" : "";
   });
 }
+function renderTabs(){
+  var box = $("side-tabs"), on = matchOn();
+  box.className = "side-tabs" + (on ? " show" : "");
+  $("btn-match").className = "btn" + (on ? " primary" : "");
+  if(!on){ squadSide = "home"; box.innerHTML = ""; return; }
+  box.innerHTML = "";
+  var seg = el("div", "seg");
+  [["home", activeTeam().name], ["away", sideTeam("away").name]].forEach(function(s){
+    var b = el("button"); b.textContent = s[1]; b.className = squadSide === s[0] ? "on" : "";
+    b.addEventListener("click", function(){ squadSide = s[0]; renderTabs(); renderSquad(); });
+    seg.appendChild(b);
+  });
+  box.appendChild(seg);
+}
 function renderTokens(){
   var wrap = $("field-tokens"); wrap.innerHTML = "";
-  var team = activeTeam();
-  placements().forEach(function(pl){
-    var player = findPlayer(team, pl.playerId); if(!player) return;
-    var s = toScreen(pl.x, pl.y);
-    var tok = el("div", "field-token");
-    tok.style.left = s.left + "%"; tok.style.top = s.top + "%";
-    tok.appendChild(makeDisc(team, player, true));
-    var nm = el("div", "tname"); nm.textContent = player.name; tok.appendChild(nm);
-    tok.addEventListener("pointerdown", function(e){ startFieldDrag(e, pl, tok); });
-    wrap.appendChild(tok);
+  var sides = matchOn() ? ["home", "away"] : ["home"];
+  sides.forEach(function(side){
+    var team = sideTeam(side);
+    sideArr(side).forEach(function(pl){
+      var player = findPlayer(team, pl.playerId); if(!player) return;
+      var s = toScreen(pl.x, pl.y);
+      var tok = el("div", "field-token");
+      tok.style.left = s.left + "%"; tok.style.top = s.top + "%";
+      tok.appendChild(makeDisc(team, player, true));
+      var nm = el("div", "tname"); nm.textContent = player.name; tok.appendChild(nm);
+      tok.addEventListener("pointerdown", function(e){ startFieldDrag(e, pl, tok, side); });
+      wrap.appendChild(tok);
+    });
   });
 }
 function renderSquad(){
   var host = $("squad"); host.innerHTML = "";
-  var team = activeTeam();
+  var team = sideTeam(curSide());
   POS.forEach(function(pos){
     var list = team.roster[pos.key] || [];
     var onN = list.filter(function(p){ return isOnField(p.id); }).length;
@@ -579,28 +612,40 @@ function makeRow(team, pl, posKey){
 }
 
 /* ---------- colocar / tirar de campo ---------- */
-function freeSpot(pos){
-  var arr = placements(), y0 = pos.y;
+/* No confronto cada time ocupa a sua metade do campo: y de 0-100 vira 50-100 (mandante) ou 0-50 (visitante). */
+function toBase(p, side){
+  if(!matchOn()) return {x:p.x, y:p.y};
+  return side === "away" ? {x:100 - p.x, y:(50 - p.y) * 2} : {x:p.x, y:(p.y - 50) * 2};
+}
+function fromBase(b, side){
+  if(!matchOn()) return {x:b.x, y:b.y};
+  return side === "away" ? {x:100 - b.x, y:50 - b.y * 0.5} : {x:b.x, y:50 + b.y * 0.5};
+}
+function freeSpot(pos, arr, side){
+  var y0 = pos.y;
   for(var r = 0; r < 7; r++){
     for(var i = 0; i < pos.xs.length; i++){
       var x = pos.xs[i], y = Math.max(8, y0 - r*8);
-      var clash = arr.some(function(p){ return Math.abs(p.x - x) < 14 && Math.abs(p.y - y) < 8; });
+      var clash = arr.some(function(p){ var b = toBase(p, side); return Math.abs(b.x - x) < 14 && Math.abs(b.y - y) < 8; });
       if(!clash) return {x:x, y:y};
     }
   }
   return {x:pos.xs[0], y:y0};
 }
 function togglePlayer(pl, posKey){
+  var side = curSide(), arr = sideArr(side);
   if(isOnField(pl.id)){
-    state.placements[state.activeTeamId] = placements().filter(function(p){ return p.playerId !== pl.id; });
+    setSideArr(side, arr.filter(function(p){ return p.playerId !== pl.id; }));
   } else {
-    var spot = freeSpot(POS.filter(function(p){ return p.key === posKey; })[0]);
-    placements().push({id:uid(), playerId:pl.id, x:spot.x, y:spot.y});
+    var spot = freeSpot(POS.filter(function(p){ return p.key === posKey; })[0], arr, side);
+    var f = fromBase(spot, side);
+    arr.push({id:uid(), playerId:pl.id, x:f.x, y:f.y});
   }
   renderTokens(); renderSquad(); save();
 }
 function removeFromField(placement){
-  var arr = placements(), i = arr.indexOf(placement); if(i >= 0) arr.splice(i, 1);
+  var lists = matchOn() ? [placements(), state.match.awayPl] : [placements()];
+  lists.forEach(function(arr){ var i = arr.indexOf(placement); if(i >= 0) arr.splice(i, 1); });
   renderTokens(); renderSquad(); save();
 }
 
@@ -630,9 +675,10 @@ function startBenchDrag(e, player, team, fromName){
     if(!dragging) return;
     var p = pitchPoint(ev.clientX, ev.clientY);
     if(p){
-      var arr = placements().filter(function(x){ return x.playerId !== player.id; });
+      var sd = curSide();
+      var arr = sideArr(sd).filter(function(x){ return x.playerId !== player.id; });
       arr.push({id:uid(), playerId:player.id, x:clamp(p.x), y:clamp(p.y)});
-      state.placements[state.activeTeamId] = arr;
+      setSideArr(sd, arr);
       renderTokens(); renderSquad(); save();
     }
     suppressClickUntil = Date.now() + 300;
@@ -641,7 +687,7 @@ function startBenchDrag(e, player, team, fromName){
 }
 var suppressClickUntil = 0;
 
-function startFieldDrag(e, placement, tokEl){
+function startFieldDrag(e, placement, tokEl, side){
   e.preventDefault();
   var sx = e.clientX, sy = e.clientY, moved = false;
   function onMove(ev){
@@ -655,7 +701,7 @@ function startFieldDrag(e, placement, tokEl){
   }
   function onUp(ev){
     window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp);
-    if(!moved){ openTokenMenu(placement); return; }
+    if(!moved){ openTokenMenu(placement, side); return; }
     var p = pointInPitchOrNull(ev);
     if(p){ placement.x = clamp(p.x); placement.y = clamp(p.y); renderTokens(); save(); }
     else removeFromField(placement);
@@ -705,11 +751,11 @@ function textModal(title, placeholder, initial, onSave){
   inp.addEventListener("keydown", function(e){ if(e.key === "Enter") go(); });
 }
 
-function openTokenMenu(placement){
-  var team = activeTeam(), pl = findPlayer(team, placement.playerId); if(!pl) return;
+function openTokenMenu(placement, side){
+  var team = sideTeam(side || "home"), pl = findPlayer(team, placement.playerId); if(!pl) return;
   menuModal(numLabel(pl.number) + " · " + pl.name, [
     {label:"⬇ Tirar de campo", danger:true, run:function(){ removeFromField(placement); }},
-    {label:"✎ Editar jogador", run:function(){ openPlayerModal(posKeyOf(team, pl.id), pl.id); }}
+    {label:"✎ Editar jogador", run:function(){ squadSide = side || "home"; openPlayerModal(posKeyOf(team, pl.id), pl.id); }}
   ]);
 }
 
@@ -730,7 +776,7 @@ function fileToThumb(file, cb){
 }
 
 function openPlayerModal(posKey, playerId){
-  var team = activeTeam(), isEdit = !!playerId;
+  var side = curSide(), team = sideTeam(side), isEdit = !!playerId;
   var player = isEdit ? findPlayer(team, playerId) : null;
   var photo = player ? (player.photo || null) : null;
   var posOpts = POS.map(function(p){ return '<option value="'+p.key+'"'+(p.key === posKey ? " selected" : "")+'>'+p.label+'</option>'; }).join("");
@@ -775,7 +821,7 @@ function openPlayerModal(posKey, playerId){
     b.querySelector("#pl-del").addEventListener("click", function(){
       confirmModal("Excluir " + player.name + " do elenco?", function(){
         team.roster[posKey] = team.roster[posKey].filter(function(p){ return p.id !== playerId; });
-        state.placements[state.activeTeamId] = placements().filter(function(p){ return p.playerId !== playerId; });
+        setSideArr(side, sideArr(side).filter(function(p){ return p.playerId !== playerId; }));
         renderAll();
       });
     });
@@ -879,7 +925,7 @@ function openMenu(){
     }},
     {label:"＋ Adicionar time pronto", run:openAddPreset},
     {label:"✎ Renomear time", run:function(){ textModal("Renomear time", "Nome do time", team.name, function(n){ team.name = n; renderAll(); }); }},
-    {label:"🧹 Limpar campo", run:function(){ confirmModal("Tirar todos os jogadores do campo?", function(){ state.placements[state.activeTeamId] = []; renderTokens(); renderSquad(); save(); }); }}
+    {label:"🧹 Limpar campo", run:function(){ confirmModal("Tirar todos os jogadores do campo?", function(){ state.placements[state.activeTeamId] = []; if(matchOn()) state.match.awayPl = []; renderTokens(); renderSquad(); save(); }); }}
   ];
   if(team.key){
     items.push({label:"↺ Restaurar elenco original", run:function(){
@@ -893,6 +939,7 @@ function openMenu(){
   items.push({label:"🗑 Excluir time", danger:true, run:function(){
     if(state.teams.length <= 1){ toast("Precisa sobrar pelo menos um time."); return; }
     confirmModal('Excluir o time "' + team.name + '" e as escalações dele?', function(){
+      if(state.match && state.match.awayId === team.id) endMatch();
       state.teams = state.teams.filter(function(t){ return t.id !== team.id; });
       delete state.placements[team.id]; delete state.lineups[team.id];
       state.activeTeamId = state.teams[0].id; renderAll();
@@ -909,8 +956,47 @@ function openAddPreset(){
   }));
 }
 
+/* ---------- confronto ---------- */
+function startMatch(awayId){
+  var away = teamById(awayId);
+  var base = (state.placements[awayId] && state.placements[awayId].length) ? state.placements[awayId] : xiPlacements(away);
+  var awayPl = base.map(function(p){ return {id:uid(), playerId:p.playerId, x:100 - p.x, y:50 - p.y * 0.5}; });
+  placements().forEach(function(p){ p.y = 50 + p.y * 0.5; });
+  state.match = {on:true, awayId:awayId, awayPl:awayPl};
+  squadSide = "home"; renderAll();
+  toast(activeTeam().name + " x " + away.name);
+}
+function endMatch(){
+  if(matchOn()) placements().forEach(function(p){ p.y = clamp((p.y - 50) * 2); });
+  state.match = null; squadSide = "home";
+}
+function openMatchModal(){
+  var items = [];
+  if(matchOn()){
+    items.push({label:"⚔ Trocar adversário", run:pickOpponent});
+    items.push({label:"↔ Inverter lados", run:function(){
+      var m = state.match, home = placements(), away = m.awayPl;
+      home.forEach(function(p){ p.x = 100 - p.x; p.y = 100 - p.y; });
+      away.forEach(function(p){ p.x = 100 - p.x; p.y = 100 - p.y; });
+      renderTokens(); save();
+    }});
+    items.push({label:"✕ Sair do confronto", danger:true, run:function(){ endMatch(); renderAll(); }});
+    menuModal("Confronto", items);
+  } else pickOpponent();
+}
+function pickOpponent(){
+  var list = state.teams.filter(function(t){ return t.id !== state.activeTeamId; });
+  menuModal("Contra quem " + activeTeam().name + " joga?", list.map(function(t){
+    return {label:t.name, run:function(){ startMatch(t.id); }};
+  }));
+}
+
 /* ---------- eventos ---------- */
-$("team-select").addEventListener("change", function(e){ state.activeTeamId = e.target.value; renderAll(); });
+$("btn-match").addEventListener("click", openMatchModal);
+$("team-select").addEventListener("change", function(e){
+  if(state.match && state.match.awayId === e.target.value) endMatch();
+  state.activeTeamId = e.target.value; squadSide = "home"; renderAll();
+});
 $("mode-seg").addEventListener("click", function(e){
   var m = e.target.getAttribute && e.target.getAttribute("data-mode"); if(!m) return;
   state.settings.mode = m; renderAll();
