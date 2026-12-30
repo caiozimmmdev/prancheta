@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f0b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Prancheta">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Prancheta — Escalações</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0d0f0b; --panel:#171912; --panel-alt:#1f2217; --panel-line:#2c2f22;
+    --gold:#e6b93d; --gold-dim:#8a6f28; --rust:#c1502e;
+    --text-hi:#f4f1e6; --text-mid:#aeb2a0; --text-dim:#71765f;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--void); color:var(--text-hi); font-family:'Inter',system-ui,sans-serif;}
+  .bebas{font-family:'Bebas Neue',sans-serif; letter-spacing:.05em;}
+  button{font-family:inherit; color:inherit;}
+
+  /* ---------- header ---------- */
+  header.top{
+    display:flex; align-items:center; gap:8px; padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top));
+    background:linear-gradient(180deg,var(--panel),var(--void)); border-bottom:1px solid var(--panel-line); flex-wrap:wrap;
+  }
+  .brand{font-family:'Bebas Neue',sans-serif; font-size:26px; letter-spacing:.05em; margin-right:6px;}
+  select{background:var(--panel-alt); color:var(--text-hi); border:1px solid var(--panel-line); border-radius:8px; padding:9px 10px; font-size:14px; font-weight:600; min-width:0; flex:1; max-width:260px;}
+  .btn{background:var(--panel-alt); border:1px solid var(--panel-line); border-radius:8px; padding:9px 12px; font-size:13px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap;}
+  .btn:hover{border-color:var(--gold-dim);} .btn:active{transform:scale(.96);}
+  .btn.primary{background:var(--gold); color:#171400; border-color:var(--gold);}
+  .btn.danger{color:#f2b8a4; border-color:#4a2117;}
+  .btn.small{padding:7px 10px; font-size:12px;}
+  .seg{display:inline-flex; border:1px solid var(--panel-line); border-radius:8px; overflow:hidden;}
+  .seg button{background:var(--panel-alt); border:none; padding:9px 12px; font-size:13px; font-weight:600; cursor:pointer; color:var(--text-mid);}
+  .seg button.on{background:var(--gold); color:#171400;}
+  .spacer{flex:1;}
+
+  /* ---------- layout ---------- */
+  .app{display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;}
+  .stage{display:flex; align-items:center; justify-content:center; padding:12px;}
+  .pitch-frame{position:relative; border-radius:6px; overflow:hidden; background:#1f4d33; box-shadow:0 0 0 3px #0a0c07, 0 10px 30px rgba(0,0,0,.5);}
+  .pitch-frame.dragover{box-shadow:0 0 0 3px var(--gold), 0 10px 30px rgba(0,0,0,.5);}
+  .pitch-frame svg{position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+
+  /* mobile (default): campo em pé fixo no topo, elenco rolando embaixo */
+  body[data-layout="mobile"] .app{height:100vh; height:100dvh; min-height:0; overflow:hidden;}
+  body[data-layout="mobile"] .brand{display:none;}
+  body[data-layout="mobile"] .lbl{display:none;}
+  body[data-layout="mobile"] .stage{flex:0 0 50%; padding:8px; min-height:0;}
+  body[data-layout="mobile"] .pitch-frame{height:100%; aspect-ratio:68/105;}
+  body[data-layout="mobile"] .squad{flex:1; overflow-y:auto; padding:0 10px calc(14px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch;}
+  body[data-layout="mobile"] .pos-box{margin-bottom:8px;}
+
+  /* desktop: campo deitado, nomes embaixo */
+  body[data-layout="desktop"] .pitch-frame{aspect-ratio:105/68; width:min(100%, 1180px, max(640px, calc((100vh - 290px) * 1.544)));}
+  body[data-layout="desktop"] .squad{display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px; padding:4px 18px 28px; align-items:start;}
+  body[data-layout="desktop"] .pos-box{margin:0;}
+  @media (max-width:1250px){ body[data-layout="desktop"] .squad{grid-template-columns:repeat(3, minmax(0,1fr));} }
+
+  /* ---------- elenco ---------- */
+  .pos-box{background:var(--panel); border:1px solid var(--panel-line); border-radius:10px; overflow:hidden;}
+  .pos-head{display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--panel-alt); position:sticky; top:0; z-index:3; border-bottom:1px solid var(--panel-line);}
+  .pos-title{font-family:'Bebas Neue',sans-serif; letter-spacing:.06em; font-size:16px; color:var(--text-mid); flex:1;}
+  .pos-count{font-size:11px; color:var(--text-dim); font-weight:600;}
+  .pos-add{background:none; border:none; color:var(--gold); font-size:20px; font-weight:700; cursor:pointer; line-height:1; padding:0 4px;}
+  .row{display:flex; align-items:center; gap:9px; padding:6px 10px; border-bottom:1px solid rgba(255,255,255,.04); user-select:none; -webkit-user-select:none;}
+  .row:last-child{border-bottom:none;}
+  .row .rname{flex:1; min-width:0; font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; padding:6px 0;}
+  .row:not(.on) .rname{color:var(--text-mid);}
+  .row .grip{cursor:grab; touch-action:manipulation;}
+  .empty-hint{font-size:12px; color:var(--text-dim); font-style:italic; padding:10px;}
+
+  .sw{position:relative; width:42px; height:24px; border-radius:14px; background:#3a3d2e; border:none; cursor:pointer; flex-shrink:0; transition:background .15s ease; padding:0;}
+  .sw::after{content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#cfd2bf; transition:transform .15s ease;}
+  .sw.on{background:var(--gold);} .sw.on::after{transform:translateX(18px); background:#171400;}
+
+  /* ---------- botões de jogador ---------- */
+  .disc{width:30px; height:30px; border-radius:50%; flex-shrink:0; position:relative; display:flex; align-items:center; justify-content:center;
+    font-family:'Bebas Neue',sans-serif; font-size:15px; border:1.5px solid rgba(0,0,0,.4); box-shadow:0 2px 6px rgba(0,0,0,.4); overflow:hidden;}
+  .disc.lg{width:38px; height:38px; font-size:19px;}
+  body[data-layout="mobile"] .stage .disc.lg{width:32px; height:32px; font-size:16px;}
+  .disc.photo{padding:3px; border:none; overflow:visible;}
+  .disc .photo-in{width:100%; height:100%; border-radius:50%; background-size:cover; background-position:center top; background-color:#222;}
+  .disc .badge{position:absolute; right:-4px; bottom:-4px; min-width:16px; height:16px; padding:0 3px; border-radius:9px; background:#0d0f0b; color:#fff; font-family:'Bebas Neue',sans-serif; font-size:11px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(255,255,255,.35);}
+  .field-token{position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:2px; cursor:grab; touch-action:none; z-index:5; user-select:none; -webkit-user-select:none;}
+  .field-token:active{cursor:grabbing; z-index:20;}
+  .field-token .tname{font-size:10px; font-weight:700; background:rgba(10,12,8,.75); padding:1px 6px; border-radius:5px; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  body[data-layout="mobile"] .field-token .tname{font-size:9px; max-width:64px; padding:1px 4px;}
+  #ghost{position:fixed; pointer-events:none; z-index:200; transform:translate(-50%,-50%); display:none; flex-direction:column; align-items:center; gap:2px;}
+  #ghost .tname{font-size:10px; font-weight:700; background:rgba(10,12,8,.85); padding:1px 6px; border-radius:5px;}
+
+  /* ---------- modais ---------- */
+  .modal-backdrop{position:fixed; inset:0; background:rgba(6,7,4,.72); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px;}
+  .modal{background:var(--panel); border:1px solid var(--panel-line); border-radius:14px; padding:18px; width:100%; max-width:380px; max-height:92vh; overflow-y:auto; display:flex; flex-direction:column; gap:12px;}
+  .modal h2{margin:0; font-family:'Bebas Neue',sans-serif; letter-spacing:.05em; font-size:21px;}
+  .field-row{display:flex; flex-direction:column; gap:6px;}
+  .field-row label{font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-mid); font-weight:600;}
+  .field-row input[type=text], .field-row input[type=number], .field-row select{background:var(--void); border:1px solid var(--panel-line); border-radius:8px; padding:10px 12px; color:var(--text-hi); font-size:15px; width:100%; max-width:none;}
+  .modal-actions{display:flex; justify-content:space-between; gap:8px; margin-top:2px; flex-wrap:wrap;}
+  .action-list{display:flex; flex-direction:column; gap:8px;}
+  .action-list .btn{justify-content:flex-start; padding:13px 14px; font-size:14px;}
+  .swatches{display:flex; flex-wrap:wrap; gap:8px;}
+  .swatch{width:28px; height:28px; border-radius:50%; cursor:pointer; border:2px solid transparent; position:relative;}
+  .swatch.selected{border-color:var(--gold);}
+  .swatch.custom{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);}
+  .swatch.custom input{position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%;}
+  .kit-types{display:flex; gap:6px; flex-wrap:wrap;}
+  .kit-type-btn{background:var(--panel-alt); border:1px solid var(--panel-line); border-radius:8px; padding:8px 10px; font-size:12px; font-weight:600; cursor:pointer;}
+  .kit-type-btn.selected{border-color:var(--gold); color:var(--gold);}
+  .kit-preview{width:56px; height:56px; border-radius:50%; border:1.5px solid rgba(0,0,0,.4); margin:0 auto;}
+  .photo-edit{display:flex; align-items:center; gap:12px;}
+  .photo-edit .pv{width:56px; height:56px; border-radius:50%; background:#222 center/cover; flex-shrink:0; border:1px solid var(--panel-line);}
+  .lineup-item{display:flex; align-items:center; gap:8px; background:var(--panel-alt); border:1px solid var(--panel-line); border-radius:10px; padding:6px 6px 6px 12px;}
+  .lineup-item .ln{flex:1; font-weight:600; font-size:14px; cursor:pointer;}
+  .hint{font-size:12px; color:var(--text-dim); line-height:1.4;}
+  #toast{position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); background:var(--panel-alt); border:1px solid var(--gold-dim); border-radius:24px; padding:10px 16px; font-size:13px; font-weight:600; z-index:300; opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease; max-width:92vw; text-align:center;}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body data-layout="mobile">
+
+<div class="app">
+  <header class="top">
+    <div class="brand">Prancheta</div>
+    <select id="team-select" aria-label="Time"></select>
+    <div class="seg" id="mode-seg" title="Como mostrar os jogadores no campo">
+      <button data-mode="color">Cor</button><button data-mode="photo">Foto</button>
+    </div>
+    <button class="btn" id="btn-kit" title="Uniforme do time">🎽 <span class="lbl">Uniforme</span></button>
+    <button class="btn" id="btn-lineups" title="Escalações salvas">📋 <span class="lbl">Escalações</span></button>
+    <button class="btn" id="btn-menu" title="Mais opções" aria-label="Mais opções">⋯</button>
+  </header>
+
+  <section class="stage">
+    <div class="pitch-frame" id="pitch-frame">
+      <svg id="pitch-svg" preserveAspectRatio="none"></svg>
+      <div id="field-tokens"></div>
+    </div>
+  </section>
+
+  <section class="squad" id="squad"></section>
+</div>
+
+<div id="ghost"><div class="gdisc"></div><div class="tname"></div></div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================
+   ELENCOS PRONTOS  (atualizado em 30/12/2026)
+   Formato: @chave|Nome|padrão|cor1|cor2   e linhas  G: / Z: / L: / V: / M: / A:  com "número Nome; número Nome"
+   Use "-" no lugar do número quando ainda não há camisa definida.
+   ========================================================= */
+var PRESETS_TEXT = `
+@vasco|Vasco da Gama|sash|#111111|#ffffff
+G: 1 Léo Jardim; 37 Pablo
+Z: 43 Lucas Freitas; 4 Saldivia; 30 Robert Renan; 55 Pereira
+L: 16 Avellar; 2 Puma Rodríguez; 29 Paulinho; 96 Paulo Henrique; 6 Lucas Piton; 60 João Vitor Mutano; 66 Cuiabano
+V: 88 Barros; 83 Ramon Rique; 5 Sosa; 23 Thiago Mendes; 85 Cocão
+M: 22 Lescano
+A: 7 David; 19 Bruno Duarte; 9 Colidio; 28 Adson; 18 Marino; 20 Brenner; 11 Andrés Gómez; 45 Loide Augusto; - Carlos Vinícius; - Mosquera
+
+@flamengo|Flamengo|hstripes|#c1122e|#111111
+G: 1 Rossi; 42 Andrew; 49 Dyogo Alves
+Z: 3 Léo Ortiz; 4 Léo Pereira; 13 Danilo; 44 Vitão; 61 João Victor Cunha
+L: 2 Varela; 22 Emerson Royal; 6 Ayrton Lucas; 26 Alex Sandro
+V: 5 Pulgar; 8 Saúl; 21 Jorginho
+M: 10 Arrascaeta; 11 Paquetá; 18 De la Cruz
+A: 7 Luiz Araújo; 9 Pedro; 14 Valencia; 15 Carrascal; 16 Samuel Lino; 19 Plata; 27 Bruno Henrique; 30 Freitas
+
+@fluminense|Fluminense|vstripes|#0a6b3a|#7a1f3d
+G: 1 Fábio; 27 Marcelo; 98 Eudes
+Z: 3 Thiago Silva; 4 Ignacio; 21 Rabello; 22 Freytes; 29 Millán; 44 Jemmes; 46 Júlio Fidelis
+L: 2 Xavier; 23 Guga; 6 Renê; 13 Arana
+V: 8 Martinelli; 16 Nonato; 35 Hércules
+M: 10 Ganso; 11 Savarino; 25 Alisson; 28 Riquelme; 32 Acosta; 94 Otávio; - Terans
+A: 7 Hulk; 19 Castillo; 9 Kennedy; 14 Cano; 15 Reis; 17 Canobbio; 18 Lelê; 30 Soteldo; 34 Nata; 90 Serna
+
+@palmeiras|Palmeiras|solid|#0a6b2d|#ffffff
+G: 1 Carlos Miguel; 14 Lomba; 21 Bruno
+Z: 2 Barboza; 3 Bruno Fuchs; 15 Gustavo Gómez; 26 Murilo; 43 Benedetti; 56 Arthur
+L: 4 Giay; 6 Jefté; 12 Khellven; 22 Piquerez
+V: 8 A. Pereira; 17 Marlon Freitas; 30 Evangelista
+M: 18 Maurício; 19 Ramón Sosa; 32 E. Martínez; 47 Ghareeb; 48 Larson; 50 Luis Felipe
+A: 7 Felipe Anderson; 9 Vitor Roque; 10 Paulinho; 11 Arias; 37 Fabiano; 39 Heittor; 42 Flaco López; 45 Erick Machado
+
+@corinthians|Corinthians|solid|#111111|#ffffff
+G: 1 Hugo Souza; 40 Longo; 51 Camargo
+Z: 3 Paulista; 4 Pedro; 5 Ramalho; 13 Henrique; 46 Hugo; 55 Machado
+L: 2 Matheuzinho; 20 Milans; 21 Bidu; 26 Angileri
+V: 7 Breno Bidon; 14 Raniele; 29 Allan; 49 Andre
+M: 8 Garro; 23 Pereira; 35 Charles; 52 Labyad; 54 Gustavo; 77 Lingard; 80 Santana; - Mana
+A: 9 Yuri Alberto; 10 Depay; 11 Vitinho; 18 Raul; 19 Carrillo; 31 Kayke; 37 César; 56 Inácio; 61 Dieguinho
+
+@santos|Santos|solid|#ffffff|#111111
+G: 1 Diógenes; 34 Paulo; 77 Brazão
+Z: 3 Lira; 4 Veríssimo; 14 Luan Peres; 26 Ananias; 38 Gonzaga
+L: 18 Igor Vinícius; 23 Rodinei; 31 Escobar; 42 Alencar
+V: 5 Schmidt; 6 Arthur; 15 Willian Arão; 28 Oliva; 48 Pereira
+M: 8 Bontempo; 11 Coutinho; 16 Thaciano; 25 Menino; 30 Terceros; 45 Lima
+A: 7 Everton; 9 Barbosa; 10 Neymar; 17 Caballero; 21 Moisés; 22 Barreal; 27 Fernandes; 32 Rollheiser; 33 Rony
+
+@cruzeiro|Cruzeiro|solid|#0a4f9e|#ffffff
+G: 1 Cássio; 41 Aragão; 81 Otávio Costa
+Z: 2 Moraes; 15 Fabrício Bruno; 34 Jonathan Jesus; 43 Marcelo
+L: 6 Viña; 12 William; 23 Fágner; 25 Villalba; 27 Rojas
+V: 5 Lucas; 7 Henrique; 29 Romero
+M: 8 Gerson; 10 Matheus Pereira; 16 Silva; 67 Cesco
+A: 9 Rodrigues; 11 Marquinhos; 17 Sinisterra; 19 Kaio Jorge; 20 Gassova; 22 Villareal; 38 Morais; 57 Lelis; 70 Kenji; 77 Pec; 94 Wanderson; 97 Rodríguez; 99 Arroyo
+
+@bahia|Bahia|vstripes|#1c63c2|#c1122e
+G: 1 Ronaldo; 17 Herrera; 22 Vieira
+Z: 3 Moreno; 4 Kanu; 33 David Duarte; 43 Gustavo; 66 Guilherme; 83 Fred
+L: 31 Gómez; 44 Victor; 46 Juba
+V: 5 Acevedo; 6 Lucas; 8 Alexandre; 14 Erick
+M: 10 Éverton Ribeiro; 11 Nestor; 58 Henrique; 63 Martins; 67 Silva
+A: 7 Ademir; 9 Véliz; 12 Willian José; 15 Araújo; 16 Pulga; 23 Sanabria; 27 Everaldo; 57 Yılmaz; 77 Pablo; 89 Dell; 99 Olivera
+
+@atletico-mg|Atlético-MG|vstripes|#111111|#ffffff
+G: 1 Delfim; 22 Everson
+Z: 3 Duarte; 4 Tressoldi; 13 Lyanco; 14 Hugo; 40 Vitão
+L: 2 Natanael; 6 Lodi; 36 Pascini; 23 Preciado
+V: 5 Alexsander; 8 Maycon; 15 Castaño; 21 Franco; 25 Pérez; 39 Cisse
+M: 7 Fred; 10 Scarpa; 17 Gomes; 19 Reinier; 30 Hugo
+A: 9 Cassierra; 11 Bernard; 18 Borbas; 27 Minda; 28 Cuello; 29 Cauã; 92 Dudu
+
+@athletico-pr|Athletico-PR|hstripes|#c1122e|#111111
+G: 1 Mycael; 23 Santos
+Z: 3 Léo; 4 Dias; 6 Derik; 22 Terán; 25 Dantas; 26 Claudinho; 29 Benavídez; 30 Palacios; 33 Aguirre; 37 Esquivel
+L: 12 Gilberto
+V: 5 Felipinho; 14 Gustavo; 16 Jádson; 20 García; 8 Cruz
+M: 10 Zapelli; 27 Portilla; 53 Dudu; 63 Riquelme; 47 Chiqueti
+A: 7 Mendoza; 9 Viveros; 18 Kerwin Calderón; 19 Jorge Rivaldo; 21 Leozinho; 70 Renan
+
+@gremio|Grêmio|vstripes|#1c63c2|#111111
+G: 1 Weverton; 12 Grando; 24 Beltrame
+Z: 2 Balbuena; 4 Kannemann; 6 Martins; 18 João Pedro; 23 Marlon; 54 P. Gabriel; 82 Wallace; 3 Leonardo
+L: 27 Caito; 38 Paulista; 14 Marcos Rocha; 50 Zortea
+V: 5 Nardoni; 8 Noriega; 20 Villasanti; 17 Dodi
+M: 10 Krovinović; 15 Barbosa; 65 Freitas
+A: 7 Pavón; 9 Amuzu; 11 Tetê; 22 Braithwaite; 30 Nascimento; 77 Cabral; 99 Enamorado
+
+@vitoria|Vitória|hstripes|#c1122e|#111111
+G: 1 Arcanjo; 35 Fintelman; 71 Sena
+Z: 2 Brítez; 3 Darlan; 4 Camutanga; 5 Riccieli; 25 Cacá; 36 Cândido; 18 Kauan; 70 Fabiano
+L: 13 Ramon; 83 Jamerson; 98 Mateusinho
+V: 15 Walace; 44 Baralhas; 95 Caíque; 6 Martínez
+M: 8 Pochettino; 10 Matheuzinho; 14 Ronald; 16 Ismael; 26 Edenilson; 80 Pablo; 88 Vitor
+A: 7 Marinho; 9 Bruno; 11 Osvaldo; 12 Tarzia; 20 Silva; 23 Fabrício; 28 Anderson; 33 Erick; 77 Laquintana; 79 Kayzer; 91 Rene
+
+@juventude|Juventude|solid|#0a8a3a|#ffffff
+
+@mirassol|Mirassol|solid|#e6b93d|#0a6b2d
+G: 1 Georgemy; 22 Walter; 23 Muralha; 90 Thomazella
+Z: 2 L. Oliveira; 3 Machado; 34 Victor; 44 Gabriel; 16 Cariús; 20 D. Borges; 18 Elias
+L: 6 Reinaldo; 32 Formiga; 12 Victor Luís
+V: 27 Denilson; - Moura
+M: 5 Japa; 7 Shaylon; 10 Chico; 21 Aldo; 25 O. Neto; 33 Eduardo; 55 Cazonatti; 80 Wallisson; - Filipe
+A: 9 André Luís; 11 Negueba; 17 Fernandinho; 19 Silva; 30 Santos; 77 Alesson; 95 Edson; 96 De Barros; 99 Roberto; - Spinelli
+
+@novorizontino|Novorizontino|solid|#e6b93d|#111111
+G: 1 Pereira; 12 Scapin; 29 P. Henrique; 31 César; 93 Jordi
+Z: 3 Carlinhos; 4 Patrick; 14 Brock; 24 Lora; 26 Bahia; 33 Renato
+L: 2 Madson; 5 Sander; 66 Maykon
+V: 6 Oyama; 17 Bianqui; 18 Naldi
+M: 10 Romulo; 15 Tavinho; 19 Galo; 28 Marlon; 50 Juninho
+A: 8 Ortíz; 9 Carlão; 11 Robson; 16 Vinícius; 27 Mathias; 30 Careca; 41 Reidiney; 77 Borges
+
+@bragantino|Bragantino|solid|#ffffff|#c1122e
+G: 1 Cleiton; 18 Volpi; 37 Fabrício
+Z: 2 Guzmán Rodríguez; 4 Alix; 16 Marques; 3 Eduardo Santos; 34 Hurtado
+L: 23 Sant'Anna; 29 Capixaba; 52 Tavares; 12 Vanderlan
+V: 5 Fabinho; 7 Ramires; 20 Rodriguinho
+M: 6 Gabriel; 15 Sosa; 19 Bruninho; 22 Gustavinho; 27 Gomes; 28 Silva; 35 Matheus Fernandes; 41 Yuri
+A: 8 Sasha; 9 Pitta; 11 Fernando; 17 Vinícius; 21 L. Barbosa; 32 Herrera; 47 Wallace; 67 Coelho
+
+@vila-nova|Vila Nova|vstripes|#c1122e|#ffffff
+
+@fortaleza|Fortaleza|vstripes|#1c63c2|#c1122e
+`;
+
+/* Escalação inicial de exemplo para o Vasco (nome, x, y). Vale só na primeira abertura. */
+var VASCO_XI = [
+  ["Léo Jardim",50,92],["Puma Rodríguez",84,70],["Robert Renan",62,77],["Lucas Freitas",38,77],["Cuiabano",16,70],
+  ["Sosa",50,58],["Barros",30,48],["Lescano",70,48],["Marino",82,24],["Bruno Duarte",50,16],["Colidio",18,24]
+];
+
+var POS = [
+  {key:"goleiros",  code:"G", label:"Goleiros",  y:92, xs:[50,30,70]},
+  {key:"zagueiros", code:"Z", label:"Zagueiros", y:78, xs:[38,62,20,80,50]},
+  {key:"laterais",  code:"L", label:"Laterais",  y:66, xs:[10,90,24,76,36]},
+  {key:"volantes",  code:"V", label:"Volantes",  y:55, xs:[40,60,26,74,50]},
+  {key:"meias",     code:"M", label:"Meias",     y:40, xs:[35,65,20,80,50]},
+  {key:"atacantes", code:"A", label:"Atacantes", y:20, xs:[50,28,72,14,86]}
+];
+var POS_BY_CODE = {}; POS.forEach(function(p){ POS_BY_CODE[p.code] = p; });
+
+var PALETTE = ["#111111","#ffffff","#c1122e","#0a4f9e","#e6b93d","#0a6b2d","#7a1f3d","#7ec8e3","#e0763b","#b06fd6"];
+var KIT_LABELS = {solid:"Cheia", sash:"Faixa diagonal", hstripes:"Listras horizontais", vstripes:"Listras verticais"};
+
+var STORAGE_KEY = "prancheta-v2";
+var state = null;
+var layoutMode = "mobile";
+var PRESETS = [];
+
+function $(id){ return document.getElementById(id); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function el(tag, cls){ var e = document.createElement(tag); if(cls) e.className = cls; return e; }
+function clamp(v){ return Math.max(2, Math.min(98, v)); }
+function numLabel(n){ return (n === null || n === undefined || n === "") ? "–" : String(n); }
+
+/* ---------- presets ---------- */
+function parsePresets(text){
+  var out = [], cur = null;
+  text.split("\n").forEach(function(line){
+    line = line.trim();
+    if(!line) return;
+    if(line.charAt(0) === "@"){
+      var p = line.slice(1).split("|");
+      cur = {key:p[0], name:p[1], kit:{type:p[2], color1:p[3], color2:p[4] || "#ffffff"}, roster:{}};
+      POS.forEach(function(ps){ cur.roster[ps.key] = []; });
+      out.push(cur);
+    } else if(cur && /^[GZLVMA]:/.test(line)){
+      var pos = POS_BY_CODE[line.charAt(0)];
+      line.slice(2).split(";").forEach(function(item){
+        var m = item.trim().match(/^(\d+|-)\s+(.+)$/);
+        if(m) cur.roster[pos.key].push({num: m[1] === "-" ? null : parseInt(m[1],10), name: m[2].trim()});
+      });
+    }
+  });
+  return out;
+}
+function teamFromPreset(p){
+  var roster = {};
+  POS.forEach(function(ps){
+    roster[ps.key] = (p.roster[ps.key] || []).map(function(r){ return {id:uid(), name:r.name, number:r.num}; });
+  });
+  return {id:uid(), key:p.key, name:p.name, kit:JSON.parse(JSON.stringify(p.kit)), roster:roster};
+}
+function findPlayerByName(team, name){
+  for(var k in team.roster){
+    for(var i = 0; i < team.roster[k].length; i++){ if(team.roster[k][i].name === name) return team.roster[k][i]; }
+  }
+  return null;
+}
+
+function defaultState(){
+  var teams = PRESETS.map(teamFromPreset);
+  var vasco = teams.filter(function(t){ return t.key === "vasco"; })[0] || teams[0];
+  var st = {v:2, teams:teams, activeTeamId:vasco.id, placements:{}, lineups:{}, settings:{mode:"color"}};
+  st.placements[vasco.id] = [];
+  VASCO_XI.forEach(function(r){
+    var pl = findPlayerByName(vasco, r[0]);
+    if(pl) st.placements[vasco.id].push({id:uid(), playerId:pl.id, x:r[1], y:r[2]});
+  });
+  return st;
+}
+
+/* ---------- armazenamento ---------- */
+function save(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ toast("Sem espaço para salvar. Tente remover algumas fotos."); }
+}
+function load(){
+  var raw = null;
+  try{ raw = localStorage.getItem(STORAGE_KEY); }catch(e){}
+  if(raw){
+    try{ state = JSON.parse(raw); }catch(e){ state = null; }
+  }
+  if(!state || !state.teams || !state.teams.length) state = defaultState();
+  if(!state.placements) state.placements = {};
+  if(!state.lineups) state.lineups = {};
+  if(!state.settings) state.settings = {mode:"color"};
+  if(!state.teams.some(function(t){ return t.id === state.activeTeamId; })) state.activeTeamId = state.teams[0].id;
+}
+
+function activeTeam(){ return state.teams.filter(function(t){ return t.id === state.activeTeamId; })[0]; }
+function placements(){ if(!state.placements[state.activeTeamId]) state.placements[state.activeTeamId] = []; return state.placements[state.activeTeamId]; }
+function lineups(){ if(!state.lineups[state.activeTeamId]) state.lineups[state.activeTeamId] = []; return state.lineups[state.activeTeamId]; }
+function findPlayer(team, id){
+  for(var k in team.roster){ var f = team.roster[k].filter(function(p){ return p.id === id; })[0]; if(f) return f; }
+  return null;
+}
+function posKeyOf(team, id){
+  for(var k in team.roster){ if(team.roster[k].some(function(p){ return p.id === id; })) return k; }
+  return null;
+}
+function isOnField(id){ return placements().some(function(p){ return p.playerId === id; }); }
+
+/* ---------- uniforme / botões ---------- */
+function kitBg(kit){
+  var c1 = kit.color1 || "#111111", c2 = kit.color2 || "#ffffff";
+  if(kit.type === "sash") return "linear-gradient(135deg, "+c1+" 0 42%, "+c2+" 42% 58%, "+c1+" 58% 100%)";
+  if(kit.type === "hstripes") return "repeating-linear-gradient(to bottom, "+c1+" 0 20%, "+c2+" 20% 40%)";
+  if(kit.type === "vstripes") return "repeating-linear-gradient(to right, "+c1+" 0 20%, "+c2+" 20% 40%)";
+  return c1;
+}
+function luminance(hex){
+  var h = hex.replace("#",""); if(h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  var r = parseInt(h.substr(0,2),16), g = parseInt(h.substr(2,2),16), b = parseInt(h.substr(4,2),16);
+  return (0.299*r + 0.587*g + 0.114*b) / 255;
+}
+function applyNumberStyle(node, kit){
+  if(kit.type === "solid"){
+    var light = luminance(kit.color1) > 0.6;
+    node.style.color = light ? "#111" : "#fff";
+    node.style.textShadow = light ? "none" : "0 1px 2px rgba(0,0,0,.6)";
+  } else {
+    node.style.color = "#fff";
+    node.style.textShadow = "-1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000, 0 0 4px #000";
+  }
+}
+function makeDisc(team, player, big){
+  var kit = team.kit;
+  var d = el("div", "disc" + (big ? " lg" : ""));
+  d.style.background = kitBg(kit);
+  if(state.settings.mode === "photo" && player.photo){
+    d.className += " photo";
+    var inner = el("div", "photo-in");
+    inner.style.backgroundImage = "url(" + player.photo + ")";
+    d.appendChild(inner);
+    var b = el("span", "badge"); b.textContent = numLabel(player.number); d.appendChild(b);
+  } else {
+    d.textContent = numLabel(player.number);
+    applyNumberStyle(d, kit);
+  }
+  return d;
+}
+
+/* ---------- layout / campo ---------- */
+function toScreen(x, y){ return layoutMode === "desktop" ? {left:100 - y, top:x} : {left:x, top:y}; }
+function toLogical(left, top){ return layoutMode === "desktop" ? {x:top, y:100 - left} : {x:left, y:top}; }
+
+var PITCH_LINES =
+  '<g fill="none" stroke="rgba(255,255,255,.78)" stroke-width=".35">' +
+  '<rect x=".5" y=".5" width="67" height="104"/><line x1=".5" y1="52.5" x2="67.5" y2="52.5"/>' +
+  '<circle cx="34" cy="52.5" r="9.15"/><circle cx="34" cy="52.5" r=".5" fill="rgba(255,255,255,.78)"/>' +
+  '<rect x="13.84" y=".5" width="40.32" height="16.5"/><rect x="24.84" y=".5" width="18.32" height="5.5"/>' +
+  '<circle cx="34" cy="11" r=".5" fill="rgba(255,255,255,.78)"/><path d="M 24.84 16.5 A 9.15 9.15 0 0 0 43.16 16.5"/>' +
+  '<rect x="13.84" y="88" width="40.32" height="16.5"/><rect x="24.84" y="99" width="18.32" height="5.5"/>' +
+  '<circle cx="34" cy="94" r=".5" fill="rgba(255,255,255,.78)"/><path d="M 24.84 88.5 A 9.15 9.15 0 0 1 43.16 88.5"/>' +
+  '<rect x="30.34" y="-1.2" width="7.32" height="1.7" stroke-width=".5"/><rect x="30.34" y="104.5" width="7.32" height="1.7" stroke-width=".5"/></g>';
+
+function buildPitch(){
+  var land = layoutMode === "desktop";
+  var svg = $("pitch-svg");
+  svg.setAttribute("viewBox", land ? "0 0 105 68" : "0 0 68 105");
+  var stripes = "";
+  for(var i = 0; i < 10; i++) stripes += '<rect x="0" y="'+(i*10.5)+'" width="68" height="10.5" fill="'+(i % 2 ? "#1f4d33" : "#255c3c")+'"/>';
+  svg.innerHTML = '<g' + (land ? ' transform="translate(105,0) rotate(90)"' : '') + '>' + stripes + PITCH_LINES + '</g>';
+}
+
+function applyLayout(){
+  var m = window.matchMedia("(min-width: 900px)").matches ? "desktop" : "mobile";
+  document.body.setAttribute("data-layout", m);
+  if(m !== layoutMode || !$("pitch-svg").firstChild){
+    layoutMode = m;
+    buildPitch();
+    if(state) renderTokens();
+  }
+}
+
+/* ---------- render ---------- */
+function renderAll(){
+  renderTeamSelect(); renderMode(); renderTokens(); renderSquad(); save();
+}
+function renderTeamSelect(){
+  var sel = $("team-select"); sel.innerHTML = "";
+  state.teams.forEach(function(t){
+    var o = el("option"); o.value = t.id; o.textContent = t.name; if(t.id === state.activeTeamId) o.selected = true; sel.appendChild(o);
+  });
+}
+function renderMode(){
+  Array.prototype.forEach.call($("mode-seg").children, function(b){
+    b.className = b.getAttribute("data-mode") === state.settings.mode ? "on" : "";
+  });
+}
+function renderTokens(){
+  var wrap = $("field-tokens"); wrap.innerHTML = "";
+  var team = activeTeam();
+  placements().forEach(function(pl){
+    var player = findPlayer(team, pl.playerId); if(!player) return;
+    var s = toScreen(pl.x, pl.y);
+    var tok = el("div", "field-token");
+    tok.style.left = s.left + "%"; tok.style.top = s.top + "%";
+    tok.appendChild(makeDisc(team, player, true));
+    var nm = el("div", "tname"); nm.textContent = player.name; tok.appendChild(nm);
+    tok.addEventListener("pointerdown", function(e){ startFieldDrag(e, pl, tok); });
+    wrap.appendChild(tok);
+  });
+}
+function renderSquad(){
+  var host = $("squad"); host.innerHTML = "";
+  var team = activeTeam();
+  POS.forEach(function(pos){
+    var list = team.roster[pos.key] || [];
+    var onN = list.filter(function(p){ return isOnField(p.id); }).length;
+    var box = el("div", "pos-box");
+    var head = el("div", "pos-head");
+    head.innerHTML = '<span class="pos-title">'+pos.label+'</span><span class="pos-count">'+onN+'/'+list.length+'</span>';
+    var add = el("button", "pos-add"); add.textContent = "＋"; add.title = "Adicionar jogador";
+    add.addEventListener("click", function(){ openPlayerModal(pos.key, null); });
+    head.appendChild(add);
+    box.appendChild(head);
+    if(!list.length){ var h = el("div", "empty-hint"); h.textContent = "Nenhum jogador. Toque no ＋ para adicionar."; box.appendChild(h); }
+    list.forEach(function(pl){ box.appendChild(makeRow(team, pl, pos.key)); });
+    host.appendChild(box);
+  });
+}
+function makeRow(team, pl, posKey){
+  var on = isOnField(pl.id);
+  var row = el("div", "row" + (on ? " on" : ""));
+  var disc = makeDisc(team, pl, false); disc.classList.add("grip");
+  var nm = el("div", "rname"); nm.textContent = pl.name; nm.title = "Toque para editar";
+  var sw = el("button", "sw" + (on ? " on" : ""));
+  sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", on ? "true" : "false");
+  sw.setAttribute("aria-label", (on ? "Tirar " : "Colocar ") + pl.name + (on ? " do campo" : " em campo"));
+  sw.addEventListener("click", function(e){ e.stopPropagation(); togglePlayer(pl, posKey); });
+  nm.addEventListener("click", function(){ openPlayerModal(posKey, pl.id); });
+  disc.addEventListener("pointerdown", function(e){ if(e.pointerType === "mouse" || e.pointerType === "pen") startBenchDrag(e, pl, team); });
+  nm.addEventListener("pointerdown", function(e){ if(e.pointerType === "mouse" || e.pointerType === "pen") startBenchDrag(e, pl, team, true); });
+  row.appendChild(disc); row.appendChild(nm); row.appendChild(sw);
+  return row;
+}
+
+/* ---------- colocar / tirar de campo ---------- */
+function freeSpot(pos){
+  var arr = placements(), y0 = pos.y;
+  for(var r = 0; r < 7; r++){
+    for(var i = 0; i < pos.xs.length; i++){
+      var x = pos.xs[i], y = Math.max(8, y0 - r*8);
+      var clash = arr.some(function(p){ return Math.abs(p.x - x) < 14 && Math.abs(p.y - y) < 8; });
+      if(!clash) return {x:x, y:y};
+    }
+  }
+  return {x:pos.xs[0], y:y0};
+}
+function togglePlayer(pl, posKey){
+  if(isOnField(pl.id)){
+    state.placements[state.activeTeamId] = placements().filter(function(p){ return p.playerId !== pl.id; });
+  } else {
+    var spot = freeSpot(POS.filter(function(p){ return p.key === posKey; })[0]);
+    placements().push({id:uid(), playerId:pl.id, x:spot.x, y:spot.y});
+  }
+  renderTokens(); renderSquad(); save();
+}
+function removeFromField(placement){
+  var arr = placements(), i = arr.indexOf(placement); if(i >= 0) arr.splice(i, 1);
+  renderTokens(); renderSquad(); save();
+}
+
+/* ---------- arrastar ---------- */
+var pitchFrame = $("pitch-frame"), ghost = $("ghost");
+
+function pitchPoint(cx, cy){
+  var r = pitchFrame.getBoundingClientRect();
+  if(cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return null;
+  var l = (cx - r.left) / r.width * 100, t = (cy - r.top) / r.height * 100;
+  var lg = toLogical(l, t);
+  return {left:l, top:t, x:lg.x, y:lg.y};
+}
+function startBenchDrag(e, player, team, fromName){
+  var sx = e.clientX, sy = e.clientY, dragging = false;
+  var gd = ghost.querySelector(".gdisc"); gd.innerHTML = ""; gd.appendChild(makeDisc(team, player, true));
+  ghost.querySelector(".tname").textContent = player.name;
+  function onMove(ev){
+    if(!dragging && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 6) return;
+    dragging = true; ev.preventDefault();
+    ghost.style.display = "flex"; ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
+    pitchFrame.classList.toggle("dragover", !!pitchPoint(ev.clientX, ev.clientY));
+  }
+  function onUp(ev){
+    window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp);
+    ghost.style.display = "none"; pitchFrame.classList.remove("dragover");
+    if(!dragging) return;
+    var p = pitchPoint(ev.clientX, ev.clientY);
+    if(p){
+      var arr = placements().filter(function(x){ return x.playerId !== player.id; });
+      arr.push({id:uid(), playerId:player.id, x:clamp(p.x), y:clamp(p.y)});
+      state.placements[state.activeTeamId] = arr;
+      renderTokens(); renderSquad(); save();
+    }
+    suppressClickUntil = Date.now() + 300;
+  }
+  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+}
+var suppressClickUntil = 0;
+
+function startFieldDrag(e, placement, tokEl){
+  e.preventDefault();
+  var sx = e.clientX, sy = e.clientY, moved = false;
+  function onMove(ev){
+    if(!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 7) return;
+    moved = true;
+    var p = pitchPoint(ev.clientX, ev.clientY);
+    if(p){
+      var lx = clamp(p.x), ly = clamp(p.y), s = toScreen(lx, ly);
+      tokEl.style.left = s.left + "%"; tokEl.style.top = s.top + "%"; tokEl.style.opacity = "1";
+    } else { tokEl.style.opacity = ".35"; }
+  }
+  function onUp(ev){
+    window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp);
+    if(!moved){ openTokenMenu(placement); return; }
+    var p = pointInPitchOrNull(ev);
+    if(p){ placement.x = clamp(p.x); placement.y = clamp(p.y); renderTokens(); save(); }
+    else removeFromField(placement);
+  }
+  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+}
+function pointInPitchOrNull(ev){ return pitchPoint(ev.clientX, ev.clientY); }
+
+/* ---------- toast / modais ---------- */
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+var modalRoot = $("modal-root");
+function closeModal(){ modalRoot.innerHTML = ""; }
+function openModal(html){
+  closeModal();
+  var b = el("div", "modal-backdrop"); b.innerHTML = '<div class="modal">' + html + '</div>';
+  b.addEventListener("click", function(e){ if(e.target === b) closeModal(); });
+  modalRoot.appendChild(b);
+  return b;
+}
+function menuModal(title, items){
+  var b = openModal('<h2>'+esc(title)+'</h2><div class="action-list"></div>');
+  var list = b.querySelector(".action-list");
+  items.forEach(function(it){
+    var btn = el("button", "btn" + (it.danger ? " danger" : "") + (it.primary ? " primary" : ""));
+    btn.textContent = it.label;
+    btn.addEventListener("click", function(){ closeModal(); it.run(); });
+    list.appendChild(btn);
+  });
+  var c = el("button", "btn"); c.textContent = "Fechar"; c.addEventListener("click", closeModal); list.appendChild(c);
+}
+function confirmModal(msg, onOk){
+  var b = openModal('<h2>Confirmar</h2><div class="hint" style="font-size:14px;color:var(--text-mid)">'+esc(msg)+'</div>' +
+    '<div class="modal-actions"><button class="btn" id="cf-no">Cancelar</button><button class="btn danger" id="cf-ok">Confirmar</button></div>');
+  b.querySelector("#cf-no").addEventListener("click", closeModal);
+  b.querySelector("#cf-ok").addEventListener("click", function(){ closeModal(); onOk(); });
+}
+function textModal(title, placeholder, initial, onSave){
+  var b = openModal('<h2>'+esc(title)+'</h2><div class="field-row"><input type="text" id="tm-in" placeholder="'+esc(placeholder)+'" value="'+esc(initial || "")+'"></div>' +
+    '<div class="modal-actions"><span></span><button class="btn primary" id="tm-ok">Salvar</button></div>');
+  var inp = b.querySelector("#tm-in"); inp.focus(); inp.select();
+  function go(){ var v = inp.value.trim(); if(!v) return; closeModal(); onSave(v); }
+  b.querySelector("#tm-ok").addEventListener("click", go);
+  inp.addEventListener("keydown", function(e){ if(e.key === "Enter") go(); });
+}
+
+function openTokenMenu(placement){
+  var team = activeTeam(), pl = findPlayer(team, placement.playerId); if(!pl) return;
+  menuModal(numLabel(pl.number) + " · " + pl.name, [
+    {label:"⬇ Tirar de campo", danger:true, run:function(){ removeFromField(placement); }},
+    {label:"✎ Editar jogador", run:function(){ openPlayerModal(posKeyOf(team, pl.id), pl.id); }}
+  ]);
+}
+
+function fileToThumb(file, cb){
+  var r = new FileReader();
+  r.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      var s = 160, c = document.createElement("canvas"); c.width = c.height = s;
+      var m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) * 0.2;
+      c.getContext("2d").drawImage(img, sx, sy, m, m, 0, 0, s, s);
+      cb(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = function(){ toast("Não consegui abrir essa imagem."); };
+    img.src = r.result;
+  };
+  r.readAsDataURL(file);
+}
+
+function openPlayerModal(posKey, playerId){
+  var team = activeTeam(), isEdit = !!playerId;
+  var player = isEdit ? findPlayer(team, playerId) : null;
+  var photo = player ? (player.photo || null) : null;
+  var posOpts = POS.map(function(p){ return '<option value="'+p.key+'"'+(p.key === posKey ? " selected" : "")+'>'+p.label+'</option>'; }).join("");
+  var b = openModal(
+    '<h2>' + (isEdit ? "Editar jogador" : "Novo jogador") + '</h2>' +
+    '<div class="field-row"><label>Nome</label><input type="text" id="pl-name" value="'+esc(player ? player.name : "")+'" placeholder="Nome do jogador"></div>' +
+    '<div class="field-row"><label>Número</label><input type="number" id="pl-num" inputmode="numeric" value="'+(player && player.number !== null ? player.number : "")+'" placeholder="Em branco = sem número"></div>' +
+    '<div class="field-row"><label>Posição</label><select id="pl-pos">'+posOpts+'</select></div>' +
+    '<div class="field-row"><label>Foto (opcional, aparece no modo Foto)</label><div class="photo-edit"><div class="pv" id="pl-pv"></div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" id="pl-pick" type="button">Escolher foto</button><button class="btn small" id="pl-rm" type="button">Remover foto</button></div></div>' +
+      '<input type="file" id="pl-file" accept="image/*" style="display:none"></div>' +
+    '<div class="modal-actions"><div>' + (isEdit ? '<button class="btn danger small" id="pl-del">Excluir</button>' : '') + '</div>' +
+      '<div style="display:flex;gap:8px"><button class="btn small" id="pl-cancel">Cancelar</button><button class="btn primary small" id="pl-save">Salvar</button></div></div>');
+  var pv = b.querySelector("#pl-pv");
+  function showPv(){ pv.style.backgroundImage = photo ? "url("+photo+")" : "none"; }
+  showPv();
+  b.querySelector("#pl-pick").addEventListener("click", function(){ b.querySelector("#pl-file").click(); });
+  b.querySelector("#pl-file").addEventListener("change", function(e){
+    var f = e.target.files && e.target.files[0]; if(f) fileToThumb(f, function(d){ photo = d; showPv(); });
+  });
+  b.querySelector("#pl-rm").addEventListener("click", function(){ photo = null; showPv(); });
+  b.querySelector("#pl-cancel").addEventListener("click", closeModal);
+  b.querySelector("#pl-save").addEventListener("click", function(){
+    var name = b.querySelector("#pl-name").value.trim(); if(!name) return;
+    var raw = b.querySelector("#pl-num").value.trim();
+    var num = raw === "" ? null : parseInt(raw, 10); if(raw !== "" && isNaN(num)) return;
+    var newPos = b.querySelector("#pl-pos").value;
+    if(isEdit){
+      player.name = name; player.number = num;
+      if(photo) player.photo = photo; else delete player.photo;
+      if(newPos !== posKey){
+        team.roster[posKey] = team.roster[posKey].filter(function(p){ return p.id !== player.id; });
+        team.roster[newPos].push(player);
+      }
+    } else {
+      var np = {id:uid(), name:name, number:num}; if(photo) np.photo = photo;
+      team.roster[newPos].push(np);
+    }
+    closeModal(); renderAll();
+  });
+  if(isEdit){
+    b.querySelector("#pl-del").addEventListener("click", function(){
+      confirmModal("Excluir " + player.name + " do elenco?", function(){
+        team.roster[posKey] = team.roster[posKey].filter(function(p){ return p.id !== playerId; });
+        state.placements[state.activeTeamId] = placements().filter(function(p){ return p.playerId !== playerId; });
+        renderAll();
+      });
+    });
+  }
+}
+
+function openKitModal(){
+  var team = activeTeam(), kit = team.kit;
+  var type = kit.type, c1 = kit.color1, c2 = kit.color2 || "#ffffff";
+  function sw(prefix, sel){
+    return PALETTE.map(function(c){ return '<div class="swatch'+(c.toLowerCase() === sel.toLowerCase() ? " selected" : "")+'" data-'+prefix+'="'+c+'" style="background:'+c+'"></div>'; }).join("") +
+      '<div class="swatch custom"><input type="color" id="'+prefix+'-in" value="'+sel+'"></div>';
+  }
+  var types = Object.keys(KIT_LABELS).map(function(t){ return '<button type="button" class="kit-type-btn'+(t === type ? " selected" : "")+'" data-type="'+t+'">'+KIT_LABELS[t]+'</button>'; }).join("");
+  var presets = PRESETS.map(function(p, i){
+    return '<button type="button" class="btn small" data-preset="'+i+'"><span class="disc" style="width:18px;height:18px;box-shadow:none;background:'+kitBg(p.kit)+'"></span>'+esc(p.name)+'</button>';
+  }).join("");
+  var b = openModal(
+    '<h2>Uniforme do time</h2>' +
+    '<div class="hint">As cores aparecem em todos os botões do time e, no modo Foto, na borda da foto.</div>' +
+    '<div class="field-row"><label>Atalho: clubes</label><div style="display:flex;flex-wrap:wrap;gap:6px;max-height:120px;overflow-y:auto">'+presets+'</div></div>' +
+    '<div class="field-row"><label>Padrão</label><div class="kit-types">'+types+'</div></div>' +
+    '<div class="field-row"><label>Cor 1</label><div class="swatches" id="k-c1">'+sw("c1", c1)+'</div></div>' +
+    '<div class="field-row" id="k-c2row"><label>Cor 2</label><div class="swatches" id="k-c2">'+sw("c2", c2)+'</div></div>' +
+    '<div class="kit-preview" id="k-pv"></div>' +
+    '<div class="modal-actions"><span></span><div style="display:flex;gap:8px"><button class="btn small" id="k-cancel">Cancelar</button><button class="btn primary small" id="k-ok">Aplicar</button></div></div>');
+  function upd(){
+    b.querySelector("#k-pv").style.background = kitBg({type:type, color1:c1, color2:c2});
+    b.querySelector("#k-c2row").style.display = type === "solid" ? "none" : "flex";
+  }
+  upd();
+  Array.prototype.forEach.call(b.querySelectorAll(".kit-type-btn"), function(btn){
+    btn.addEventListener("click", function(){
+      type = btn.getAttribute("data-type");
+      Array.prototype.forEach.call(b.querySelectorAll(".kit-type-btn"), function(x){ x.classList.remove("selected"); });
+      btn.classList.add("selected"); upd();
+    });
+  });
+  function bind(prefix, setter, boxId){
+    Array.prototype.forEach.call(b.querySelectorAll("[data-"+prefix+"]"), function(s){
+      s.addEventListener("click", function(){
+        setter(s.getAttribute("data-"+prefix));
+        Array.prototype.forEach.call(b.querySelectorAll("#"+boxId+" .swatch"), function(x){ x.classList.remove("selected"); });
+        s.classList.add("selected"); upd();
+      });
+    });
+    b.querySelector("#"+prefix+"-in").addEventListener("input", function(e){ setter(e.target.value); upd(); });
+  }
+  bind("c1", function(v){ c1 = v; }, "k-c1");
+  bind("c2", function(v){ c2 = v; }, "k-c2");
+  Array.prototype.forEach.call(b.querySelectorAll("[data-preset]"), function(btn){
+    btn.addEventListener("click", function(){
+      var p = PRESETS[parseInt(btn.getAttribute("data-preset"), 10)];
+      team.kit = JSON.parse(JSON.stringify(p.kit)); closeModal(); renderAll();
+    });
+  });
+  b.querySelector("#k-cancel").addEventListener("click", closeModal);
+  b.querySelector("#k-ok").addEventListener("click", function(){ team.kit = {type:type, color1:c1, color2:c2}; closeModal(); renderAll(); });
+}
+
+function openLineupsModal(){
+  var items = lineups();
+  var b = openModal('<h2>Escalações salvas</h2><div class="hint">Salva a posição dos jogadores que estão em campo agora.</div>' +
+    '<button class="btn primary" id="ln-save">＋ Salvar escalação atual</button><div class="action-list" id="ln-list"></div>' +
+    '<div class="modal-actions"><span></span><button class="btn small" id="ln-close">Fechar</button></div>');
+  var list = b.querySelector("#ln-list");
+  if(!items.length){ var h = el("div", "empty-hint"); h.textContent = "Nenhuma escalação salva para este time."; list.appendChild(h); }
+  items.forEach(function(l){
+    var it = el("div", "lineup-item");
+    var n = el("div", "ln"); n.textContent = l.name;
+    n.addEventListener("click", function(){
+      state.placements[state.activeTeamId] = JSON.parse(JSON.stringify(l.placements));
+      closeModal(); renderTokens(); renderSquad(); save(); toast("Escalação carregada");
+    });
+    var d = el("button", "btn small danger"); d.textContent = "✕"; d.title = "Excluir";
+    d.addEventListener("click", function(){
+      confirmModal('Excluir a escalação "' + l.name + '"?', function(){
+        state.lineups[state.activeTeamId] = lineups().filter(function(x){ return x.id !== l.id; }); save(); openLineupsModal();
+      });
+    });
+    it.appendChild(n); it.appendChild(d); list.appendChild(it);
+  });
+  b.querySelector("#ln-close").addEventListener("click", closeModal);
+  b.querySelector("#ln-save").addEventListener("click", function(){
+    if(!placements().length){ toast("Coloque jogadores em campo primeiro."); return; }
+    textModal("Salvar escalação", "Ex: Titular vs Flamengo", "", function(name){
+      lineups().push({id:uid(), name:name, placements:JSON.parse(JSON.stringify(placements()))}); save(); toast("Escalação salva");
+    });
+  });
+}
+
+function openMenu(){
+  var team = activeTeam();
+  var items = [
+    {label:"＋ Novo time", run:function(){
+      textModal("Novo time", "Nome do time", "", function(name){
+        var roster = {}; POS.forEach(function(p){ roster[p.key] = []; });
+        var t = {id:uid(), name:name, kit:{type:"solid", color1:"#e6b93d", color2:"#111111"}, roster:roster};
+        state.teams.push(t); state.activeTeamId = t.id; renderAll();
+      });
+    }},
+    {label:"＋ Adicionar time pronto", run:openAddPreset},
+    {label:"✎ Renomear time", run:function(){ textModal("Renomear time", "Nome do time", team.name, function(n){ team.name = n; renderAll(); }); }},
+    {label:"🧹 Limpar campo", run:function(){ confirmModal("Tirar todos os jogadores do campo?", function(){ state.placements[state.activeTeamId] = []; renderTokens(); renderSquad(); save(); }); }}
+  ];
+  if(team.key){
+    items.push({label:"↺ Restaurar elenco original", run:function(){
+      confirmModal("Voltar o elenco de " + team.name + " ao original? Suas edições deste time serão perdidas.", function(){
+        var p = PRESETS.filter(function(x){ return x.key === team.key; })[0]; if(!p) return;
+        var fresh = teamFromPreset(p); team.roster = fresh.roster; team.kit = fresh.kit;
+        state.placements[team.id] = []; renderAll();
+      });
+    }});
+  }
+  items.push({label:"🗑 Excluir time", danger:true, run:function(){
+    if(state.teams.length <= 1){ toast("Precisa sobrar pelo menos um time."); return; }
+    confirmModal('Excluir o time "' + team.name + '" e as escalações dele?', function(){
+      state.teams = state.teams.filter(function(t){ return t.id !== team.id; });
+      delete state.placements[team.id]; delete state.lineups[team.id];
+      state.activeTeamId = state.teams[0].id; renderAll();
+    });
+  }});
+  menuModal("Opções", items);
+}
+function openAddPreset(){
+  var have = {}; state.teams.forEach(function(t){ if(t.key) have[t.key] = true; });
+  var missing = PRESETS.filter(function(p){ return !have[p.key]; });
+  if(!missing.length){ toast("Todos os times prontos já estão na lista."); return; }
+  menuModal("Adicionar time pronto", missing.map(function(p){
+    return {label:p.name, run:function(){ var t = teamFromPreset(p); state.teams.push(t); state.activeTeamId = t.id; renderAll(); }};
+  }));
+}
+
+/* ---------- eventos ---------- */
+$("team-select").addEventListener("change", function(e){ state.activeTeamId = e.target.value; renderAll(); });
+$("mode-seg").addEventListener("click", function(e){
+  var m = e.target.getAttribute && e.target.getAttribute("data-mode"); if(!m) return;
+  state.settings.mode = m; renderAll();
+  if(m === "photo" && !state.teams.some(function(t){ return Object.keys(t.roster).some(function(k){ return t.roster[k].some(function(p){ return p.photo; }); }); }))
+    toast("Modo Foto: adicione fotos pelo cadastro do jogador. Sem foto, aparece a cor.");
+});
+$("btn-kit").addEventListener("click", openKitModal);
+$("btn-lineups").addEventListener("click", openLineupsModal);
+$("btn-menu").addEventListener("click", openMenu);
+window.matchMedia("(min-width: 900px)").addEventListener("change", applyLayout);
+window.addEventListener("resize", applyLayout);
+
+/* ---------- início ---------- */
+PRESETS = parsePresets(PRESETS_TEXT);
+load();
+applyLayout();
+renderAll();
+
+if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+}
+})();
+</script>
+</body>
+</html>
