@@ -291,11 +291,27 @@ A: 8 Sasha; 9 Pitta; 11 Fernando; 17 Vinícius; 21 L. Barbosa; 32 Herrera; 47 Wa
 @fortaleza|Fortaleza|vstripes|#1c63c2|#c1122e
 `;
 
-/* Escalação inicial de exemplo para o Vasco (nome, x, y). Vale só na primeira abertura. */
-var VASCO_XI = [
-  ["Léo Jardim",50,92],["Puma Rodríguez",84,70],["Robert Renan",62,77],["Lucas Freitas",38,77],["Cuiabano",16,70],
-  ["Sosa",50,58],["Barros",30,48],["Lescano",70,48],["Marino",82,24],["Bruno Duarte",50,16],["Colidio",18,24]
-];
+/* Time titular de cada equipe (sugestão), em 4-3-3.
+   Ordem: goleiro; lat. esq.; zag. esq.; zag. dir.; lat. dir.; meia esq.; meia centro; meia dir.; ponta esq.; centroavante; ponta dir. */
+var SLOTS = [[50,92],[16,70],[38,77],[62,77],[84,70],[30,48],[50,58],[70,48],[18,24],[50,16],[82,24]];
+var XI = {
+  "vasco":["Léo Jardim","Cuiabano","Robert Renan","Lucas Freitas","Puma Rodríguez","Thiago Mendes","Sosa","Lescano","Colidio","Carlos Vinícius","Andrés Gómez"],
+  "flamengo":["Rossi","Ayrton Lucas","Léo Ortiz","Léo Pereira","Varela","Arrascaeta","Jorginho","Saúl","Luiz Araújo","Pedro","Plata"],
+  "fluminense":["Fábio","Renê","Thiago Silva","Ignacio","Xavier","Martinelli","Nonato","Ganso","Savarino","Cano","Kennedy"],
+  "palmeiras":["Carlos Miguel","Piquerez","Gustavo Gómez","Murilo","Khellven","Maurício","Marlon Freitas","A. Pereira","Felipe Anderson","Vitor Roque","Ramón Sosa"],
+  "corinthians":["Hugo Souza","Bidu","Ramalho","Henrique","Matheuzinho","Breno Bidon","Raniele","Garro","Depay","Yuri Alberto","Vitinho"],
+  "santos":["Brazão","Escobar","Luan Peres","Gonzaga","Igor Vinícius","Thaciano","Schmidt","Coutinho","Neymar","Barbosa","Everton"],
+  "cruzeiro":["Cássio","Viña","Fabrício Bruno","Jonathan Jesus","Fágner","Matheus Pereira","Lucas","Gerson","Marquinhos","Kaio Jorge","Sinisterra"],
+  "bahia":["Ronaldo","Gómez","David Duarte","Kanu","Victor","Éverton Ribeiro","Acevedo","Lucas","Ademir","Willian José","Pulga"],
+  "atletico-mg":["Everson","Lodi","Lyanco","Tressoldi","Natanael","Scarpa","Alexsander","Maycon","Bernard","Cassierra","Dudu"],
+  "athletico-pr":["Mycael","Léo","Dias","Derik","Gilberto","Zapelli","Felipinho","García","Mendoza","Viveros","Kerwin Calderón"],
+  "gremio":["Weverton","Caito","Kannemann","Balbuena","Marcos Rocha","Krovinović","Villasanti","Noriega","Pavón","Braithwaite","Tetê"],
+  "vitoria":["Arcanjo","Ramon","Camutanga","Cacá","Jamerson","Pochettino","Baralhas","Martínez","Osvaldo","Bruno","Marinho"],
+  "mirassol":["Walter","Reinaldo","Machado","Victor","Formiga","Shaylon","Denilson","Chico","Negueba","André Luís","Alesson"],
+  "novorizontino":["Pereira","Sander","Patrick","Carlinhos","Madson","Romulo","Oyama","Bianqui","Robson","Carlão","Borges"],
+  "bragantino":["Cleiton","Capixaba","Alix","Eduardo Santos","Sant'Anna","Gabriel","Fabinho","Rodriguinho","Sasha","Pitta","Vinícius"]
+};
+var SEED = 3;
 
 var POS = [
   {key:"goleiros",  code:"G", label:"Goleiros",  y:92, xs:[50,30,70]},
@@ -357,16 +373,41 @@ function findPlayerByName(team, name){
   return null;
 }
 
+function xiPlacements(team){
+  var names = XI[team.key], out = [];
+  if(!names) return out;
+  names.forEach(function(n, i){
+    var pl = findPlayerByName(team, n);
+    if(pl) out.push({id:uid(), playerId:pl.id, x:SLOTS[i][0], y:SLOTS[i][1]});
+  });
+  return out;
+}
 function defaultState(){
   var teams = PRESETS.map(teamFromPreset);
   var vasco = teams.filter(function(t){ return t.key === "vasco"; })[0] || teams[0];
-  var st = {v:2, teams:teams, activeTeamId:vasco.id, placements:{}, lineups:{}, settings:{mode:"color"}};
-  st.placements[vasco.id] = [];
-  VASCO_XI.forEach(function(r){
-    var pl = findPlayerByName(vasco, r[0]);
-    if(pl) st.placements[vasco.id].push({id:uid(), playerId:pl.id, x:r[1], y:r[2]});
-  });
+  var st = {v:2, seed:SEED, teams:teams, activeTeamId:vasco.id, placements:{}, lineups:{}, settings:{mode:"color"}};
+  teams.forEach(function(t){ st.placements[t.id] = xiPlacements(t); });
   return st;
+}
+/* Atualiza o app já instalado: renova elencos e titulares dos times prontos, mantendo fotos, escalações salvas e times criados por você. */
+function migrate(){
+  if(state.seed === SEED) return;
+  var have = {};
+  state.teams.forEach(function(t){
+    if(!t.key) return;
+    var pr = PRESETS.filter(function(x){ return x.key === t.key; })[0]; if(!pr) return;
+    have[t.key] = true;
+    var fresh = teamFromPreset(pr), photos = {};
+    Object.keys(t.roster).forEach(function(k){ t.roster[k].forEach(function(p){ if(p.photo) photos[p.name] = p.photo; }); });
+    Object.keys(fresh.roster).forEach(function(k){ fresh.roster[k].forEach(function(p){ if(photos[p.name]) p.photo = photos[p.name]; }); });
+    t.roster = fresh.roster; t.kit = fresh.kit;
+    state.placements[t.id] = xiPlacements(t);
+  });
+  PRESETS.forEach(function(pr){
+    if(have[pr.key]) return;
+    var t = teamFromPreset(pr); state.teams.push(t); state.placements[t.id] = xiPlacements(t);
+  });
+  state.seed = SEED;
 }
 
 /* ---------- armazenamento ---------- */
@@ -384,6 +425,7 @@ function load(){
   if(!state.placements) state.placements = {};
   if(!state.lineups) state.lineups = {};
   if(!state.settings) state.settings = {mode:"color"};
+  migrate();
   if(!state.teams.some(function(t){ return t.id === state.activeTeamId; })) state.activeTeamId = state.teams[0].id;
 }
 
@@ -844,7 +886,7 @@ function openMenu(){
       confirmModal("Voltar o elenco de " + team.name + " ao original? Suas edições deste time serão perdidas.", function(){
         var p = PRESETS.filter(function(x){ return x.key === team.key; })[0]; if(!p) return;
         var fresh = teamFromPreset(p); team.roster = fresh.roster; team.kit = fresh.kit;
-        state.placements[team.id] = []; renderAll();
+        state.placements[team.id] = xiPlacements(team); renderAll();
       });
     }});
   }
@@ -863,7 +905,7 @@ function openAddPreset(){
   var missing = PRESETS.filter(function(p){ return !have[p.key]; });
   if(!missing.length){ toast("Todos os times prontos já estão na lista."); return; }
   menuModal("Adicionar time pronto", missing.map(function(p){
-    return {label:p.name, run:function(){ var t = teamFromPreset(p); state.teams.push(t); state.activeTeamId = t.id; renderAll(); }};
+    return {label:p.name, run:function(){ var t = teamFromPreset(p); state.teams.push(t); state.placements[t.id] = xiPlacements(t); state.activeTeamId = t.id; renderAll(); }};
   }));
 }
 
